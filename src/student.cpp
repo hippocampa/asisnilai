@@ -13,6 +13,7 @@ operator<< (std::ostream &os, const Student &s)
   return os << "[\n"
             << "id: " << s.id << '\n'
             << "name: " << s.name << '\n'
+            << "group: " << s.groupId << '\n'
             << ']';
 }
 

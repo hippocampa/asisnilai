@@ -1,0 +1,126 @@
+# Xmake cache
+.xmake/
+build/
+
+# MacOS Cache
+.DS_Store
+
+# Prerequisites
+*.d
+
+# Compiled Object files
+*.slo
+*.lo
+*.o
+*.obj
+
+# Precompiled Headers
+*.gch
+*.pch
+
+# Compiled Dynamic libraries
+*.so
+*.dylib
+*.dll
+
+# Fortran module files
+*.mod
+*.smod
+
+# Compiled Static libraries
+*.lai
+*.la
+*.a
+*.lib
+
+# Executables
+*.exe
+*.out
+*.app
+*.i*86
+*.x86_64
+*.hex
+
+# Debug files
+*.dSYM/
+*.su
+*.idb
+*.pdb
+
+# CMake
+CMakeLists.txt.user
+CMakeCache.txt
+CMakeFiles
+CMakeScripts
+Testing
+Makefile
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+_deps
+CMakePresets.json
+CMakeUserPresets.json
+
+# Build Directories
+build/
+Build/
+builds/
+bin/
+lib/
+out/
+Debug/
+Release/
+x64/
+x86/
+
+# Visual Studio
+.vs/
+*.vcxproj.user
+*.filters
+*.sln.docstates
+*.opensdf
+*.sdf
+*.cachefile
+*.VC.db
+*.VC.VC.opendb
+ipch/
+
+# JetBrains CLion
+.idea/
+cmake-build-*/
+
+# VS Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# Xcode
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+
+# Package Managers (vcpkg / Conan)
+vcpkg_installed/
+conanbuildinfo.*
+conan.lock
+graph_info.json
+
+# Core dumps & Logs
+core
+core.*
+vgcore.*
+*.log
+*.tlog
+
+# OS-specific files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*~
+*.swp
+
+test.txt

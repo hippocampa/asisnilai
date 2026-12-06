@@ -66,6 +66,7 @@ MainFrame::MainFrame ()
   root->Add (m_notebook, 1, wxEXPAND);
   SetSizer (root);
   SetSize (wxSize (1020, 660));
+  SetIcon (wxIcon ("ASISNILAI"));
   Centre (wxBOTH);
 
   Bind (wxEVT_MENU, &MainFrame::OnNew, this, wxID_NEW);

@@ -1,0 +1,28 @@
+// Windows resources for AsisNilai: application icon and version info.
+
+ASISNILAI ICON "asisnilai.ico"
+
+1 VERSIONINFO
+FILEVERSION     1,0,0,0
+PRODUCTVERSION  1,0,0,0
+FILEOS          0x40004L
+FILETYPE        0x1L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "hippocampa"
+            VALUE "FileDescription",  "AsisNilai - student group consultation manager"
+            VALUE "FileVersion",      "1.0.0"
+            VALUE "InternalName",     "AsisNilai"
+            VALUE "OriginalFilename", "AsisNilai.exe"
+            VALUE "ProductName",       "AsisNilai"
+            VALUE "ProductVersion",    "1.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

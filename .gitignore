@@ -66,6 +66,7 @@ CMakeUserPresets.json
 build/
 Build/
 builds/
+dist/
 bin/
 lib/
 out/

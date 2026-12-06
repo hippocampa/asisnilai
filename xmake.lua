@@ -10,6 +10,7 @@ target("AsisNilai")
     set_toolchains("clang")
     set_languages("c++17")
     add_files("src/*.cpp")
+    add_files("res/AsisNilai.rc")
     add_packages("wxwidgets")
 
     -- wxWidgets is a shared package; copy the matching DLLs so the built

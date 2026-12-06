@@ -305,7 +305,7 @@ MainFrame::OnQuit (wxCommandEvent &)
 void
 MainFrame::OnAbout (wxCommandEvent &)
 {
-  wxMessageBox ("AsisNilai 1.0\n\n"
+  wxMessageBox ("AsisNilai 1.1\n\n"
                 "A desktop application for managing and tracking student "
                 "group consultation sessions.\n\n"
                 "All data is stored offline in the custom .asnl binary "

@@ -48,5 +48,17 @@ To build the installer and the portable archive locally, install
 
     ./tools/package.ps1 -Version 1.0.0
 
-Releases are built automatically: pushing a `v*` tag builds both artifacts
-and publishes them to the GitHub releases page via GitHub Actions.
+## Releasing
+
+Releases are published manually from a local build:
+
+1. Build and package: `xmake f -m release -y`, then `xmake -y`, then
+   `./tools/package.ps1 -Version <version>`
+2. Create a GitHub release for the matching `v<version>` tag and attach
+   `dist/AsisNilai-Setup.exe` and `dist/AsisNilai-<version>-portable.zip`
+
+The install one-liner always downloads from the latest published release.
+
+A GitHub Actions workflow (`.github/workflows/release.yml`) can build and
+publish releases automatically when a `v*` tag is pushed; enable Actions in
+the repository settings to use it.

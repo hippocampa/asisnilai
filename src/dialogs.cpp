@@ -319,7 +319,9 @@ SessionDialog::SessionDialog (wxWindow *parent, const AppData &data,
   m_gradesArea = new wxScrolledWindow (this, wxID_ANY, wxDefaultPosition,
                                        wxDefaultSize, wxVSCROLL);
   m_gradesArea->SetScrollRate (0, 8);
-  m_gradesArea->SetMaxClientSize (wxSize (-1, 240));
+  // A minimum height is essential: the dialog is fitted while this area
+  // is still empty, so without it the area collapses and clips all rows.
+  m_gradesArea->SetMinSize (wxSize (-1, 240));
   root->Add (m_gradesArea, 1, wxEXPAND | wxLEFT | wxRIGHT, 10);
   root->Add (CreateButtonSizer (wxOK | wxCANCEL), 0, wxEXPAND | wxALL, 10);
   SetSizerAndFit (root);
@@ -372,7 +374,7 @@ SessionDialog::SessionDialog (wxWindow *parent, const AppData &data,
               rows.push_back (row);
             }
         }
-      ShowGradeInputs (rows);
+      ShowGradeInputs (rows, "This group has no members yet.");
     }
   else
     {
@@ -424,11 +426,14 @@ SessionDialog::RebuildForSelectedGroup ()
           rows.push_back (row);
         }
     }
-  ShowGradeInputs (rows);
+  ShowGradeInputs (rows, groupId.empty ()
+                             ? "Select a group to enter member grades."
+                             : "This group has no members yet.");
 }
 
 void
-SessionDialog::ShowGradeInputs (const std::vector<GradeRow> &rows)
+SessionDialog::ShowGradeInputs (const std::vector<GradeRow> &rows,
+                                const wxString &emptyHint)
 {
   m_gradesArea->DestroyChildren ();
   m_gradeInputs.clear ();
@@ -438,9 +443,8 @@ SessionDialog::ShowGradeInputs (const std::vector<GradeRow> &rows)
 
   if (rows.empty ())
     {
-      grid->Add (new wxStaticText (m_gradesArea, wxID_ANY,
-                                   "This group has no members yet."),
-                 0, wxALIGN_CENTER_VERTICAL);
+      grid->Add (new wxStaticText (m_gradesArea, wxID_ANY, emptyHint), 0,
+                 wxALIGN_CENTER_VERTICAL);
       grid->AddSpacer (0);
     }
 
@@ -465,6 +469,10 @@ SessionDialog::ShowGradeInputs (const std::vector<GradeRow> &rows)
     }
 
   m_gradesArea->SetSizer (grid, true);
+  // SetSizer alone does not position the children, and the already-shown
+  // dialog never receives a size event for this window, so without an
+  // explicit Layout all inputs would stay stacked in the top-left corner.
+  m_gradesArea->Layout ();
   m_gradesArea->FitInside ();
 }
 

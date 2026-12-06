@@ -116,7 +116,8 @@ private:
     double score = 0.0;
   };
 
-  void ShowGradeInputs (const std::vector<GradeRow> &rows);
+  void ShowGradeInputs (const std::vector<GradeRow> &rows,
+                        const wxString &emptyHint);
 
   const AppData &m_data;
   std::uint32_t m_sessionId = 0;

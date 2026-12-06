@@ -94,8 +94,6 @@ SessionsPage::SessionsPage (MainFrame &frame, wxWindow *parent)
                        [this] (wxCommandEvent &) { ResetFilters (); });
   m_list->Bind (wxEVT_LIST_ITEM_ACTIVATED,
                 [this] (wxListEvent &) { EditSelected (); });
-  m_list->Bind (wxEVT_LIST_ITEM_RIGHT_CLICK, [this] (wxListEvent &event)
-                  { ShowContextMenu (event.GetPoint ()); });
   m_list->Bind (wxEVT_CONTEXT_MENU,
                 [this] (wxContextMenuEvent &event)
                   {

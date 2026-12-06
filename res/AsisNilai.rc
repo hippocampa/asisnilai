@@ -3,8 +3,8 @@
 ASISNILAI ICON "asisnilai.ico"
 
 1 VERSIONINFO
-FILEVERSION     1,2,0,0
-PRODUCTVERSION  1,2,0,0
+FILEVERSION     1,2,1,0
+PRODUCTVERSION  1,2,1,0
 FILEOS          0x40004L
 FILETYPE        0x1L
 BEGIN
@@ -14,11 +14,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "hippocampa"
             VALUE "FileDescription",  "AsisNilai - student group consultation manager"
-            VALUE "FileVersion",      "1.2.0"
+            VALUE "FileVersion",      "1.2.1"
             VALUE "InternalName",     "AsisNilai"
             VALUE "OriginalFilename", "AsisNilai.exe"
             VALUE "ProductName",       "AsisNilai"
-            VALUE "ProductVersion",    "1.2.0"
+            VALUE "ProductVersion",    "1.2.1"
         END
     END
     BLOCK "VarFileInfo"

@@ -22,6 +22,7 @@ public:
   void OnToolbarAdd () override;
   void OnToolbarEdit () override;
   void OnToolbarDelete () override;
+  void FocusSearch () override;
 
 private:
   void AddSession ();
@@ -31,9 +32,10 @@ private:
   void RebuildGroupChoice ();
   void RebuildList ();
   void ResetFilters ();
+  void ShowContextMenu (const wxPoint &position);
 
   [[nodiscard]] GradeFilter BuildFilter () const;
-  [[nodiscard]] std::uint32_t SelectedSessionId () const;
+  [[nodiscard]] std::vector<std::uint32_t> SelectedSessionIds () const;
 
   MainFrame &m_frame;
   wxChoice *m_groupChoice = nullptr;

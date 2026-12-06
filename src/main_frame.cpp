@@ -41,6 +41,7 @@ constexpr int ID_TOOLBAR_EDIT = ID_TOOLBAR_ADD + 1;
 constexpr int ID_TOOLBAR_DELETE = ID_TOOLBAR_EDIT + 1;
 constexpr int ID_IMPORT_STUDENTS = ID_TOOLBAR_DELETE + 1;
 constexpr int ID_IMPORT_GROUPS = ID_IMPORT_STUDENTS + 1;
+constexpr int ID_FOCUS_SEARCH = ID_IMPORT_GROUPS + 1;
 
 } // namespace
 
@@ -91,6 +92,7 @@ MainFrame::MainFrame ()
   Bind (wxEVT_MENU, &MainFrame::OnToolbarCommand, this, ID_TOOLBAR_DELETE);
   Bind (wxEVT_MENU, &MainFrame::OnImportStudents, this, ID_IMPORT_STUDENTS);
   Bind (wxEVT_MENU, &MainFrame::OnImportGroups, this, ID_IMPORT_GROUPS);
+  Bind (wxEVT_MENU, &MainFrame::OnFocusSearch, this, ID_FOCUS_SEARCH);
   Bind (wxEVT_NOTEBOOK_PAGE_CHANGED, &MainFrame::OnNotebookPageChanged, this,
         m_notebook->GetId ());
   Bind (wxEVT_CLOSE_WINDOW, &MainFrame::OnClose, this);
@@ -305,7 +307,7 @@ MainFrame::OnQuit (wxCommandEvent &)
 void
 MainFrame::OnAbout (wxCommandEvent &)
 {
-  wxMessageBox ("AsisNilai 1.1\n\n"
+  wxMessageBox ("AsisNilai 1.2\n\n"
                 "A desktop application for managing and tracking student "
                 "group consultation sessions.\n\n"
                 "All data is stored offline in the custom .asnl binary "
@@ -366,6 +368,16 @@ MainFrame::UpdateToolbarForCurrentPage ()
 }
 
 void
+MainFrame::OnFocusSearch (wxCommandEvent &)
+{
+  auto *page = static_cast<PageBase *> (m_notebook->GetCurrentPage ());
+  if (page != nullptr)
+    {
+      page->FocusSearch ();
+    }
+}
+
+void
 MainFrame::OnImportStudents (wxCommandEvent &)
 {
   ImportDialog dialog (this, m_data, ImportDialog::Target::Students);
@@ -397,6 +409,7 @@ MainFrame::OnImportGroups (wxCommandEvent &)
   const ImportSummary summary = dialog.GetSummary ();
   for (auto &group : dialog.TakeImportedGroups ())
     {
+      group.id = m_data.NextGroupId ();
       m_data.groups.push_back (std::move (group));
     }
   MarkDirty ();
@@ -551,6 +564,9 @@ MainFrame::BuildMenu ()
                     "Show the consultation sessions page");
   viewMenu->Append (ID_PAGE_GRADES, "Grades\tCtrl-4",
                     "Show the grade recapitulation page");
+  viewMenu->AppendSeparator ();
+  viewMenu->Append (ID_FOCUS_SEARCH, "Focus &Search\tCtrl-F",
+                    "Focus the search or filter of the current page");
 
   auto *helpMenu = new wxMenu;
   helpMenu->Append (wxID_ABOUT, "&About AsisNilai\tF1",

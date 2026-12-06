@@ -1,6 +1,7 @@
 #include "sessions_page.hpp"
 
 #include <algorithm>
+#include <set>
 
 #include "dialogs.hpp"
 #include "main_frame.hpp"
@@ -13,12 +14,17 @@
 #include <wx/dateevt.h>
 #include <wx/datetime.h>
 #include <wx/listctrl.h>
+#include <wx/menu.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 
 namespace
 {
+
+constexpr int ID_MENU_ADD = wxID_HIGHEST + 100;
+constexpr int ID_MENU_EDIT = ID_MENU_ADD + 1;
+constexpr int ID_MENU_DELETE = ID_MENU_EDIT + 1;
 
 // Midnight of the given day, local time, as a Unix timestamp.
 std::time_t
@@ -67,7 +73,7 @@ SessionsPage::SessionsPage (MainFrame &frame, wxWindow *parent)
   root->Add (filterRow, 0, wxEXPAND | wxALL, 6);
 
   m_list = new wxListCtrl (this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-                           wxLC_REPORT | wxLC_SINGLE_SEL);
+                           wxLC_REPORT);
   m_list->InsertColumn (0, "Date & time", wxLIST_FORMAT_LEFT, 150);
   m_list->InsertColumn (1, "Group", wxLIST_FORMAT_LEFT, 200);
   m_list->InsertColumn (2, "Mode", wxLIST_FORMAT_LEFT, 90);
@@ -88,6 +94,45 @@ SessionsPage::SessionsPage (MainFrame &frame, wxWindow *parent)
                        [this] (wxCommandEvent &) { ResetFilters (); });
   m_list->Bind (wxEVT_LIST_ITEM_ACTIVATED,
                 [this] (wxListEvent &) { EditSelected (); });
+  m_list->Bind (wxEVT_LIST_ITEM_RIGHT_CLICK, [this] (wxListEvent &event)
+                  { ShowContextMenu (event.GetPoint ()); });
+  m_list->Bind (wxEVT_CONTEXT_MENU,
+                [this] (wxContextMenuEvent &event)
+                  {
+                    if (event.GetPosition () == wxDefaultPosition)
+                      {
+                        ShowContextMenu (wxDefaultPosition);
+                      }
+                    else
+                      {
+                        ShowContextMenu (
+                            m_list->ScreenToClient (event.GetPosition ()));
+                      }
+                  });
+  m_list->Bind (wxEVT_KEY_DOWN,
+                [this] (wxKeyEvent &event)
+                  {
+                    if (event.GetKeyCode () == WXK_DELETE)
+                      {
+                        DeleteSelected ();
+                      }
+                    else if (event.GetKeyCode () == WXK_INSERT)
+                      {
+                        AddSession ();
+                      }
+                    else
+                      {
+                        event.Skip ();
+                      }
+                  });
+  m_list->Bind (
+      wxEVT_MENU, [this] (wxCommandEvent &) { AddSession (); }, ID_MENU_ADD);
+  m_list->Bind (
+      wxEVT_MENU, [this] (wxCommandEvent &) { EditSelected (); },
+      ID_MENU_EDIT);
+  m_list->Bind (
+      wxEVT_MENU, [this] (wxCommandEvent &) { DeleteSelected (); },
+      ID_MENU_DELETE);
 }
 
 void
@@ -113,6 +158,29 @@ void
 SessionsPage::OnToolbarDelete ()
 {
   DeleteSelected ();
+}
+
+void
+SessionsPage::FocusSearch ()
+{
+  m_groupChoice->SetFocus ();
+}
+
+void
+SessionsPage::ShowContextMenu (const wxPoint &position)
+{
+  wxMenu menu;
+  menu.Append (ID_MENU_ADD, "&Add Session...\tIns");
+  menu.Append (ID_MENU_EDIT, "&Edit Session...");
+  menu.Append (ID_MENU_DELETE, "&Delete Selected\tDel");
+  if (position == wxDefaultPosition)
+    {
+      PopupMenu (&menu);
+    }
+  else
+    {
+      PopupMenu (&menu, position);
+    }
 }
 
 void
@@ -148,15 +216,15 @@ SessionsPage::AddSession ()
 void
 SessionsPage::EditSelected ()
 {
-  const std::uint32_t id = SelectedSessionId ();
-  if (id == 0)
+  const auto ids = SelectedSessionIds ();
+  if (ids.empty ())
     {
       m_frame.SetStatus ("Select a session first.");
       return;
     }
 
   AppData &data = m_frame.GetData ();
-  Session *session = data.FindSession (id);
+  Session *session = data.FindSession (ids.front ());
   if (session == nullptr)
     {
       return;
@@ -182,28 +250,25 @@ SessionsPage::EditSelected ()
 void
 SessionsPage::DeleteSelected ()
 {
-  const std::uint32_t id = SelectedSessionId ();
-  if (id == 0)
+  const auto ids = SelectedSessionIds ();
+  if (ids.empty ())
     {
       m_frame.SetStatus ("Select a session first.");
       return;
     }
 
   const AppData &data = m_frame.GetData ();
-  const Session *session = data.FindSession (id);
-  if (session == nullptr)
+  int gradeCount = 0;
+  for (const auto id : ids)
     {
-      return;
+      gradeCount += data.StatsForSession (id).gradedCount;
     }
 
-  const SessionStats stats = data.StatsForSession (id);
-  const Group *group = data.FindGroup (session->groupId);
   const wxString message = wxString::Format (
-      "Delete the consultation session of %s on %s?\n\n%d grade entries "
-      "will also be removed.",
-      group != nullptr ? toWx (group->name) : toWx (session->groupId),
-      toWx (utils::formatTimestamp (session->timestamp)), stats.gradedCount);
-  if (wxMessageDialog (this, message, "Delete Session",
+      "Delete %d consultation session(s)?\n\nTheir %d grade entries will "
+      "also be removed.",
+      static_cast<int> (ids.size ()), gradeCount);
+  if (wxMessageDialog (this, message, "Delete Sessions",
                        wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION)
           .ShowModal ()
       != wxID_YES)
@@ -211,10 +276,14 @@ SessionsPage::DeleteSelected ()
       return;
     }
 
-  m_frame.GetData ().RemoveSession (id);
+  for (const auto id : ids)
+    {
+      m_frame.GetData ().RemoveSession (id);
+    }
   m_frame.MarkDirty ();
   m_frame.RefreshAll ();
-  m_frame.SetStatus ("Consultation session deleted.");
+  m_frame.SetStatus (wxString::Format ("%d session(s) deleted.",
+                                       static_cast<int> (ids.size ())));
 }
 
 void
@@ -247,7 +316,7 @@ SessionsPage::RebuildGroupChoice ()
 void
 SessionsPage::RebuildList ()
 {
-  const std::uint32_t previous = SelectedSessionId ();
+  const auto previous = SelectedSessionIds ();
   const GradeFilter filter = BuildFilter ();
   const AppData &data = m_frame.GetData ();
 
@@ -280,16 +349,19 @@ SessionsPage::RebuildList ()
       ++row;
     }
 
-  if (previous != 0)
+  if (!previous.empty ())
     {
-      auto it = std::find (m_rowSessionIds.begin (), m_rowSessionIds.end (),
-                           previous);
-      if (it != m_rowSessionIds.end ())
+      std::set<std::uint32_t> keep (previous.begin (), previous.end ());
+      for (long index = 0; index < static_cast<long> (m_rowSessionIds.size ());
+           ++index)
         {
-          const long index = static_cast<long> (it - m_rowSessionIds.begin ());
-          m_list->SetItemState (index, wxLIST_STATE_SELECTED,
-                                wxLIST_STATE_SELECTED);
-          m_list->EnsureVisible (index);
+          if (keep.count (m_rowSessionIds[static_cast<std::size_t> (index)])
+              > 0)
+            {
+              m_list->SetItemState (index, wxLIST_STATE_SELECTED,
+                                    wxLIST_STATE_SELECTED);
+              m_list->EnsureVisible (index);
+            }
         }
     }
 }
@@ -339,15 +411,19 @@ SessionsPage::BuildFilter () const
   return filter;
 }
 
-std::uint32_t
-SessionsPage::SelectedSessionId () const
+std::vector<std::uint32_t>
+SessionsPage::SelectedSessionIds () const
 {
-  const long selection
-      = m_list->GetNextItem (-1, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED);
-  if (selection < 0
-      || selection >= static_cast<long> (m_rowSessionIds.size ()))
+  std::vector<std::uint32_t> ids;
+  long item = -1;
+  while ((item
+          = m_list->GetNextItem (item, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED))
+         != -1)
     {
-      return 0;
+      if (item < static_cast<long> (m_rowSessionIds.size ()))
+        {
+          ids.push_back (m_rowSessionIds[static_cast<std::size_t> (item)]);
+        }
     }
-  return m_rowSessionIds[static_cast<std::size_t> (selection)];
+  return ids;
 }

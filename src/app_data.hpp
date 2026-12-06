@@ -80,9 +80,13 @@ public:
   [[nodiscard]] StudentStats StatsForStudent (const std::string &studentId,
                                               const GradeFilter &filter) const;
 
-  // Renames a student or group ID and updates every reference to it.
+  // Renames a student and updates every grade reference to it. Group IDs
+  // are assigned automatically and never change.
   void RenameStudent (const std::string &oldId, const std::string &newId);
-  void RenameGroup (const std::string &oldId, const std::string &newId);
+
+  // Generates the next free predefined group ID: "G01", "G02", ... Group
+  // IDs do not follow the group name.
+  [[nodiscard]] std::string NextGroupId () const;
 
   // Cascade deletes: removing a student drops their grades, removing a
   // group drops its sessions and grades and unassigns its members,

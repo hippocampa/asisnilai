@@ -105,6 +105,12 @@ GradesPage::RefreshData ()
 }
 
 void
+GradesPage::FocusSearch ()
+{
+  m_groupChoice->SetFocus ();
+}
+
+void
 GradesPage::RebuildGroupChoice ()
 {
   const int selection = m_groupChoice->GetSelection ();

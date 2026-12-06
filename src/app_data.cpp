@@ -1,7 +1,9 @@
 #include "app_data.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <numeric>
+#include <set>
 
 bool
 GradeFilter::Matches (const Session &session) const
@@ -202,18 +204,12 @@ AppData::StatsForStudent (const std::string &studentId,
 void
 AppData::RenameStudent (const std::string &oldId, const std::string &newId)
 {
-  Student *student = nullptr;
-  for (auto &s : students)
+  for (auto &student : students)
     {
-      if (s.id == oldId)
+      if (student.id == oldId)
         {
-          s.id = newId;
-          student = &s;
+          student.id = newId;
         }
-    }
-  if (student == nullptr)
-    {
-      return;
     }
   for (auto &score : scores)
     {
@@ -224,28 +220,25 @@ AppData::RenameStudent (const std::string &oldId, const std::string &newId)
     }
 }
 
-void
-AppData::RenameGroup (const std::string &oldId, const std::string &newId)
+std::string
+AppData::NextGroupId () const
 {
-  for (auto &group : groups)
+  std::set<std::string> used;
+  for (const auto &group : groups)
     {
-      if (group.id == oldId)
-        {
-          group.id = newId;
-        }
+      used.insert (group.id);
     }
-  for (auto &student : students)
+
+  // "G01", "G02", ... zero-padded to two digits; past 99 the number keeps
+  // its natural width ("G100"). Reuses the first free slot, so deleting a
+  // group frees its ID for the next one.
+  for (int number = 1;; ++number)
     {
-      if (student.groupId == oldId)
+      char candidate[16];
+      std::snprintf (candidate, sizeof (candidate), "G%02d", number);
+      if (used.count (candidate) == 0)
         {
-          student.groupId = newId;
-        }
-    }
-  for (auto &session : sessions)
-    {
-      if (session.groupId == oldId)
-        {
-          session.groupId = newId;
+          return candidate;
         }
     }
 }

@@ -19,6 +19,7 @@ public:
   void OnToolbarAdd () override;
   void OnToolbarEdit () override;
   void OnToolbarDelete () override;
+  void FocusSearch () override;
 
 private:
   void AddStudent ();
@@ -27,8 +28,9 @@ private:
 
   void RebuildList ();
   void UpdateDetails ();
+  void ShowContextMenu (const wxPoint &position);
 
-  [[nodiscard]] std::string SelectedStudentId () const;
+  [[nodiscard]] std::vector<std::string> SelectedStudentIds () const;
 
   MainFrame &m_frame;
   wxSearchCtrl *m_search = nullptr;

@@ -12,6 +12,7 @@
 #include <wx/dialog.h>
 #include <wx/scrolwin.h>
 #include <wx/spinctrl.h>
+#include <wx/stattext.h>
 #include <wx/textctrl.h>
 
 struct ImportSummary
@@ -87,9 +88,9 @@ private:
   void OnOk (wxCommandEvent &event);
 
   const AppData &m_data;
-  std::string m_originalId;
+  std::string m_originalName;
   Group m_result;
-  wxTextCtrl *m_idInput = nullptr;
+  wxStaticText *m_idLabel = nullptr;
   wxTextCtrl *m_nameInput = nullptr;
 };
 

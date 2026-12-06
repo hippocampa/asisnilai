@@ -18,6 +18,7 @@ public:
   GradesPage (MainFrame &frame, wxWindow *parent);
 
   void RefreshData () override;
+  void FocusSearch () override;
 
 private:
   void RebuildGroupChoice ();

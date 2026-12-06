@@ -1,6 +1,7 @@
 #include "groups_page.hpp"
 
 #include <algorithm>
+#include <set>
 
 #include "dialogs.hpp"
 #include "main_frame.hpp"
@@ -9,6 +10,7 @@
 
 #include <wx/font.h>
 #include <wx/listctrl.h>
+#include <wx/menu.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/splitter.h>
@@ -17,6 +19,10 @@
 
 namespace
 {
+
+constexpr int ID_MENU_ADD = wxID_HIGHEST + 100;
+constexpr int ID_MENU_EDIT = ID_MENU_ADD + 1;
+constexpr int ID_MENU_DELETE = ID_MENU_EDIT + 1;
 
 void
 makeBold (wxStaticText *text)
@@ -45,7 +51,7 @@ GroupsPage::GroupsPage (MainFrame &frame, wxWindow *parent)
   splitter->SetMinimumPaneSize (120);
 
   m_list = new wxListCtrl (splitter, wxID_ANY, wxDefaultPosition,
-                           wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL);
+                           wxDefaultSize, wxLC_REPORT);
   m_list->InsertColumn (0, "Group ID", wxLIST_FORMAT_LEFT, 130);
   m_list->InsertColumn (1, "Name", wxLIST_FORMAT_LEFT, 240);
   m_list->InsertColumn (2, "Members", wxLIST_FORMAT_RIGHT, 80);
@@ -107,6 +113,45 @@ GroupsPage::GroupsPage (MainFrame &frame, wxWindow *parent)
                 [this] (wxListEvent &) { UpdateDetails (); });
   m_list->Bind (wxEVT_LIST_ITEM_ACTIVATED,
                 [this] (wxListEvent &) { EditSelected (); });
+  m_list->Bind (wxEVT_LIST_ITEM_RIGHT_CLICK, [this] (wxListEvent &event)
+                  { ShowContextMenu (event.GetPoint ()); });
+  m_list->Bind (wxEVT_CONTEXT_MENU,
+                [this] (wxContextMenuEvent &event)
+                  {
+                    if (event.GetPosition () == wxDefaultPosition)
+                      {
+                        ShowContextMenu (wxDefaultPosition);
+                      }
+                    else
+                      {
+                        ShowContextMenu (
+                            m_list->ScreenToClient (event.GetPosition ()));
+                      }
+                  });
+  m_list->Bind (wxEVT_KEY_DOWN,
+                [this] (wxKeyEvent &event)
+                  {
+                    if (event.GetKeyCode () == WXK_DELETE)
+                      {
+                        DeleteSelected ();
+                      }
+                    else if (event.GetKeyCode () == WXK_INSERT)
+                      {
+                        AddGroup ();
+                      }
+                    else
+                      {
+                        event.Skip ();
+                      }
+                  });
+  m_list->Bind (
+      wxEVT_MENU, [this] (wxCommandEvent &) { AddGroup (); }, ID_MENU_ADD);
+  m_list->Bind (
+      wxEVT_MENU, [this] (wxCommandEvent &) { EditSelected (); },
+      ID_MENU_EDIT);
+  m_list->Bind (
+      wxEVT_MENU, [this] (wxCommandEvent &) { DeleteSelected (); },
+      ID_MENU_DELETE);
 }
 
 void
@@ -135,6 +180,29 @@ GroupsPage::OnToolbarDelete ()
 }
 
 void
+GroupsPage::FocusSearch ()
+{
+  m_search->SetFocus ();
+}
+
+void
+GroupsPage::ShowContextMenu (const wxPoint &position)
+{
+  wxMenu menu;
+  menu.Append (ID_MENU_ADD, "&Add Group...\tIns");
+  menu.Append (ID_MENU_EDIT, "&Edit Group...");
+  menu.Append (ID_MENU_DELETE, "&Delete Selected\tDel");
+  if (position == wxDefaultPosition)
+    {
+      PopupMenu (&menu);
+    }
+  else
+    {
+      PopupMenu (&menu, position);
+    }
+}
+
+void
 GroupsPage::AddGroup ()
 {
   GroupDialog dialog (this, m_frame.GetData (), nullptr);
@@ -150,15 +218,15 @@ GroupsPage::AddGroup ()
 void
 GroupsPage::EditSelected ()
 {
-  const std::string id = SelectedGroupId ();
-  if (id.empty ())
+  const auto ids = SelectedGroupIds ();
+  if (ids.empty ())
     {
       m_frame.SetStatus ("Select a group first.");
       return;
     }
 
   AppData &data = m_frame.GetData ();
-  Group *group = data.FindGroup (id);
+  Group *group = data.FindGroup (ids.front ());
   if (group == nullptr)
     {
       return;
@@ -170,12 +238,8 @@ GroupsPage::EditSelected ()
       return;
     }
 
-  const Group result = dialog.GetResult ();
-  if (result.id != group->id)
-    {
-      data.RenameGroup (group->id, result.id);
-    }
-  group->name = result.name;
+  // Group IDs are predefined and never change; only the name is edited.
+  group->name = dialog.GetResult ().name;
   m_frame.MarkDirty ();
   m_frame.RefreshAll ();
 }
@@ -183,29 +247,32 @@ GroupsPage::EditSelected ()
 void
 GroupsPage::DeleteSelected ()
 {
-  const std::string id = SelectedGroupId ();
-  if (id.empty ())
+  const auto ids = SelectedGroupIds ();
+  if (ids.empty ())
     {
       m_frame.SetStatus ("Select a group first.");
       return;
     }
 
   const AppData &data = m_frame.GetData ();
-  const Group *group = data.FindGroup (id);
-  if (group == nullptr)
+  int sessionCount = 0;
+  int memberCount = 0;
+  int gradeCount = 0;
+  for (const auto &id : ids)
     {
-      return;
+      memberCount += static_cast<int> (data.MembersOf (id).size ());
+      for (const Session *session : data.SessionsOfGroup (id))
+        {
+          ++sessionCount;
+          gradeCount += data.StatsForSession (session->id).gradedCount;
+        }
     }
 
-  const auto sessions = data.SessionsOfGroup (id);
-  const auto members = data.MembersOf (id);
-
   const wxString message = wxString::Format (
-      "Delete group %s (%s)?\n\nIts %d consultation session(s) and their "
-      "grades will also be removed, and %d member(s) will be unassigned.",
-      toWx (group->name), toWx (group->id),
-      static_cast<int> (sessions.size ()), static_cast<int> (members.size ()));
-  if (wxMessageDialog (this, message, "Delete Group",
+      "Delete %d group(s)?\n\nTheir %d consultation session(s) with %d "
+      "grade entries will be removed, and %d member(s) will be unassigned.",
+      static_cast<int> (ids.size ()), sessionCount, gradeCount, memberCount);
+  if (wxMessageDialog (this, message, "Delete Groups",
                        wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION)
           .ShowModal ()
       != wxID_YES)
@@ -213,16 +280,20 @@ GroupsPage::DeleteSelected ()
       return;
     }
 
-  m_frame.GetData ().RemoveGroup (id);
+  for (const auto &id : ids)
+    {
+      m_frame.GetData ().RemoveGroup (id);
+    }
   m_frame.MarkDirty ();
   m_frame.RefreshAll ();
-  m_frame.SetStatus ("Group deleted.");
+  m_frame.SetStatus (wxString::Format ("%d group(s) deleted.",
+                                       static_cast<int> (ids.size ())));
 }
 
 void
 GroupsPage::RebuildList ()
 {
-  const std::string previous = SelectedGroupId ();
+  const auto previous = SelectedGroupIds ();
   const std::string needle = fromWx (m_search->GetValue ());
   const AppData &data = m_frame.GetData ();
 
@@ -250,13 +321,16 @@ GroupsPage::RebuildList ()
 
   if (!previous.empty ())
     {
-      auto it = std::find (m_rowIds.begin (), m_rowIds.end (), previous);
-      if (it != m_rowIds.end ())
+      std::set<std::string> keep (previous.begin (), previous.end ());
+      for (long index = 0; index < static_cast<long> (m_rowIds.size ());
+           ++index)
         {
-          const long index = static_cast<long> (it - m_rowIds.begin ());
-          m_list->SetItemState (index, wxLIST_STATE_SELECTED,
-                                wxLIST_STATE_SELECTED);
-          m_list->EnsureVisible (index);
+          if (keep.count (m_rowIds[static_cast<std::size_t> (index)]) > 0)
+            {
+              m_list->SetItemState (index, wxLIST_STATE_SELECTED,
+                                    wxLIST_STATE_SELECTED);
+              m_list->EnsureVisible (index);
+            }
         }
     }
 }
@@ -265,10 +339,11 @@ void
 GroupsPage::UpdateDetails ()
 {
   const AppData &data = m_frame.GetData ();
-  const std::string id = SelectedGroupId ();
+  const auto ids = SelectedGroupIds ();
   m_members->DeleteAllItems ();
   m_history->DeleteAllItems ();
 
+  const std::string id = ids.empty () ? "" : ids.front ();
   const Group *group = id.empty () ? nullptr : data.FindGroup (id);
   if (group == nullptr)
     {
@@ -333,14 +408,19 @@ GroupsPage::UpdateDetails ()
     }
 }
 
-std::string
-GroupsPage::SelectedGroupId () const
+std::vector<std::string>
+GroupsPage::SelectedGroupIds () const
 {
-  const long selection
-      = m_list->GetNextItem (-1, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED);
-  if (selection < 0 || selection >= static_cast<long> (m_rowIds.size ()))
+  std::vector<std::string> ids;
+  long item = -1;
+  while ((item
+          = m_list->GetNextItem (item, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED))
+         != -1)
     {
-      return "";
+      if (item < static_cast<long> (m_rowIds.size ()))
+        {
+          ids.push_back (m_rowIds[static_cast<std::size_t> (item)]);
+        }
     }
-  return m_rowIds[static_cast<std::size_t> (selection)];
+  return ids;
 }

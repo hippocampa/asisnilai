@@ -23,4 +23,9 @@ public:
   OnToolbarDelete ()
   {
   }
+  // Ctrl-F: focus the search or filter control of this page.
+  virtual void
+  FocusSearch ()
+  {
+  }
 };

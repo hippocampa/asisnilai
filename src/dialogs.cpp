@@ -1,6 +1,7 @@
 #include "dialogs.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -143,12 +144,21 @@ StudentDialog::OnOk (wxCommandEvent &)
                     wxOK | wxICON_EXCLAMATION, this);
       return;
     }
-  if (id != m_originalId && m_data.HasStudent (id))
+  // Duplicate NIM check is case-insensitive so "S001" and "s001" cannot
+  // both be registered.
+  if (!utils::equalsIgnoreCase (id, m_originalId))
     {
-      wxMessageBox (
-          wxString::Format ("A student with ID %s already exists.", toWx (id)),
-          "Invalid Input", wxOK | wxICON_EXCLAMATION, this);
-      return;
+      for (const auto &student : m_data.students)
+        {
+          if (utils::equalsIgnoreCase (student.id, id))
+            {
+              wxMessageBox (
+                  wxString::Format ("A student with ID %s already exists.",
+                                    toWx (id)),
+                  "Invalid Input", wxOK | wxICON_EXCLAMATION, this);
+              return;
+            }
+        }
     }
 
   const int selection = m_groupChoice->GetSelection ();
@@ -164,20 +174,14 @@ GroupDialog::GroupDialog (wxWindow *parent, const AppData &data,
                           const Group *existing)
     : wxDialog (parent, wxID_ANY,
                 existing != nullptr ? "Edit Group" : "Add Group"),
-      m_data (data), m_originalId (existing != nullptr ? existing->id : "")
+      m_data (data), m_originalName (existing != nullptr ? existing->name : "")
 {
+  // The ID is predefined and read-only; new groups get the next free one.
+  m_result.id = existing != nullptr ? existing->id : data.NextGroupId ();
+
   auto *root = new wxBoxSizer (wxVERTICAL);
   auto *form = new wxFlexGridSizer (2, 6, 8);
   form->AddGrowableCol (1);
-
-  form->Add (new wxStaticText (this, wxID_ANY, "Group ID:"), 0,
-             wxALIGN_CENTER_VERTICAL);
-  m_idInput = new wxTextCtrl (this, wxID_ANY);
-  if (existing != nullptr)
-    {
-      m_idInput->SetValue (toWx (existing->id));
-    }
-  form->Add (m_idInput, 0, wxEXPAND);
 
   form->Add (new wxStaticText (this, wxID_ANY, "Name:"), 0,
              wxALIGN_CENTER_VERTICAL);
@@ -188,12 +192,18 @@ GroupDialog::GroupDialog (wxWindow *parent, const AppData &data,
     }
   form->Add (m_nameInput, 0, wxEXPAND);
 
+  form->Add (new wxStaticText (this, wxID_ANY, "ID:"), 0,
+             wxALIGN_CENTER_VERTICAL);
+  m_idLabel = new wxStaticText (
+      this, wxID_ANY, toWx (m_result.id + " (assigned automatically)"));
+  form->Add (m_idLabel, 0, wxALIGN_CENTER_VERTICAL);
+
   root->Add (form, 0, wxEXPAND | wxALL, 10);
   root->Add (CreateButtonSizer (wxOK | wxCANCEL), 0, wxEXPAND | wxALL, 10);
   SetSizerAndFit (root);
   SetSize (wxSize (560, -1));
 
-  m_idInput->SetFocus ();
+  m_nameInput->SetFocus ();
 
   Bind (wxEVT_BUTTON, &GroupDialog::OnOk, this, wxID_OK);
 }
@@ -207,30 +217,37 @@ GroupDialog::GetResult () const
 void
 GroupDialog::OnOk (wxCommandEvent &)
 {
-  const std::string id = utils::trimStr (fromWx (m_idInput->GetValue ()));
   const std::string name = utils::trimStr (fromWx (m_nameInput->GetValue ()));
 
-  if (id.empty ())
-    {
-      wxMessageBox ("Group ID cannot be empty.", "Invalid Input",
-                    wxOK | wxICON_EXCLAMATION, this);
-      return;
-    }
   if (name.empty ())
     {
       wxMessageBox ("Group name cannot be empty.", "Invalid Input",
                     wxOK | wxICON_EXCLAMATION, this);
       return;
     }
-  if (id != m_originalId && m_data.HasGroup (id))
+
+  if (!utils::equalsIgnoreCase (name, m_originalName))
     {
-      wxMessageBox (
-          wxString::Format ("A group with ID %s already exists.", toWx (id)),
-          "Invalid Input", wxOK | wxICON_EXCLAMATION, this);
-      return;
+      for (const auto &group : m_data.groups)
+        {
+          if (utils::equalsIgnoreCase (group.name, name))
+            {
+              const wxString message
+                  = wxString::Format ("A group named %s already exists.\n\n"
+                                      "Keep this name anyway?",
+                                      toWx (name));
+              if (wxMessageBox (message, "Duplicate Name",
+                                wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION,
+                                this)
+                  != wxID_YES)
+                {
+                  return;
+                }
+              break;
+            }
+        }
     }
 
-  m_result.id = id;
   m_result.name = name;
   EndModal (wxID_OK);
 }
@@ -523,13 +540,18 @@ ImportDialog::ImportDialog (wxWindow *parent, AppData &data, Target target)
   const wxString help
       = target == Target::Students
             ? wxString ("One student per line, using one of:\n")
-                  + "  Name - StudentID\n" + "  Name - StudentID - GroupID\n"
-                  + "\n" + "The group is optional and must already exist.\n"
-                  + "Example:\n" + "  Alice Smith - S001\n"
-                  + "  Bob Jones - S002 - G01\n" + "\n"
+                  + "  Name - StudentID\n" + "  Name - StudentID - Group\n"
+                  + "\n"
+                  + "The group is optional and may be a group ID "
+                    "(e.g. G01)\nor an exact group name.\n"
+                  + "Lines referencing an unknown group are skipped.\n"
+                  + "Example:\n" + "  Alice Smith - 2110512001\n"
+                  + "  Bob Jones - 2110512002 - G01\n" + "\n"
                   + "Empty lines and lines starting with # are ignored."
-            : wxString ("One group per line:\n") + "  Name - GroupID\n" + "\n"
-                  + "Example:\n" + "  Alpha Group - G01\n" + "\n"
+            : wxString ("One group name per line.\n\n")
+                  + "The ID (G01, G02, ...) is assigned automatically;\n"
+                    "duplicate names are skipped.\n"
+                  + "Example:\n" + "  Alpha Group\n" + "  Beta Group\n" + "\n"
                   + "Empty lines and lines starting with # are ignored.";
   root->Add (new wxStaticText (this, wxID_ANY, help), 0, wxALL, 10);
 
@@ -605,7 +627,9 @@ ImportDialog::OnOk (wxCommandEvent &)
   m_groups.clear ();
   m_summary = ImportSummary{};
 
+  // Case-insensitive sets so "S001" and "s001" count as the same ID.
   std::set<std::string> seenIds;
+  std::set<std::string> seenGroupNames;
   std::istringstream stream (fromWx (m_text->GetValue ()));
   std::string raw;
   while (std::getline (stream, raw))
@@ -616,10 +640,9 @@ ImportDialog::OnOk (wxCommandEvent &)
           continue;
         }
 
-      const auto parts = splitOn (line, '-');
-
       if (m_target == Target::Students)
         {
+          const auto parts = splitOn (line, '-');
           if (parts.size () < 2 || parts.size () > 3)
             {
               ++m_summary.invalidLines;
@@ -629,50 +652,96 @@ ImportDialog::OnOk (wxCommandEvent &)
           Student student;
           student.name = utils::trimStr (parts[0]);
           student.id = utils::trimStr (parts[1]);
-          student.groupId
+          const std::string groupRef
               = parts.size () == 3 ? utils::trimStr (parts[2]) : "";
           if (student.name.empty () || student.id.empty ())
             {
               ++m_summary.invalidLines;
               continue;
             }
-          if (m_data.HasStudent (student.id) || seenIds.count (student.id) > 0)
+
+          std::string lowerId = student.id;
+          std::transform (lowerId.begin (), lowerId.end (), lowerId.begin (),
+                          [] (unsigned char c)
+                            { return static_cast<char> (std::tolower (c)); });
+          bool duplicate = seenIds.count (lowerId) > 0;
+          for (const auto &existing : m_data.students)
+            {
+              if (utils::equalsIgnoreCase (existing.id, student.id))
+                {
+                  duplicate = true;
+                  break;
+                }
+            }
+          if (duplicate)
             {
               ++m_summary.duplicates;
               continue;
             }
-          if (!student.groupId.empty () && !m_data.HasGroup (student.groupId))
+
+          if (!groupRef.empty ())
             {
-              ++m_summary.unknownGroups;
-              continue;
+              // The group reference may be an ID (e.g. G01) or the exact
+              // group name; IDs take precedence.
+              const Group *resolved = nullptr;
+              for (const auto &group : m_data.groups)
+                {
+                  if (utils::equalsIgnoreCase (group.id, groupRef))
+                    {
+                      resolved = &group;
+                      break;
+                    }
+                }
+              if (resolved == nullptr)
+                {
+                  for (const auto &group : m_data.groups)
+                    {
+                      if (utils::equalsIgnoreCase (group.name, groupRef))
+                        {
+                          resolved = &group;
+                          break;
+                        }
+                    }
+                }
+              if (resolved == nullptr)
+                {
+                  ++m_summary.unknownGroups;
+                  continue;
+                }
+              student.groupId = resolved->id;
             }
-          seenIds.insert (student.id);
+
+          seenIds.insert (lowerId);
           m_students.push_back (std::move (student));
           ++m_summary.imported;
         }
       else
         {
-          if (parts.size () != 2)
-            {
-              ++m_summary.invalidLines;
-              continue;
-            }
+          // Group lines are just names; IDs are assigned when the import
+          // is applied.
+          const std::string name = line;
+          std::string lowerName = name;
+          std::transform (lowerName.begin (), lowerName.end (),
+                          lowerName.begin (), [] (unsigned char c)
+                            { return static_cast<char> (std::tolower (c)); });
 
-          Group group;
-          group.name = utils::trimStr (parts[0]);
-          group.id = utils::trimStr (parts[1]);
-          if (group.name.empty () || group.id.empty ())
+          bool duplicate = seenGroupNames.count (lowerName) > 0;
+          for (const auto &existing : m_data.groups)
             {
-              ++m_summary.invalidLines;
-              continue;
+              if (utils::equalsIgnoreCase (existing.name, name))
+                {
+                  duplicate = true;
+                  break;
+                }
             }
-          if (m_data.HasGroup (group.id) || seenIds.count (group.id) > 0)
+          if (duplicate)
             {
               ++m_summary.duplicates;
               continue;
             }
-          seenIds.insert (group.id);
-          m_groups.push_back (std::move (group));
+
+          seenGroupNames.insert (lowerName);
+          m_groups.push_back (Group{ "", name });
           ++m_summary.imported;
         }
     }

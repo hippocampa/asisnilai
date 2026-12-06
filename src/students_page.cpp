@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <set>
 #include <utility>
 
 #include "dialogs.hpp"
@@ -10,6 +11,7 @@
 #include "wx_util.hpp"
 
 #include <wx/listctrl.h>
+#include <wx/menu.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/splitter.h>
@@ -18,6 +20,10 @@
 
 namespace
 {
+
+constexpr int ID_MENU_ADD = wxID_HIGHEST + 100;
+constexpr int ID_MENU_EDIT = ID_MENU_ADD + 1;
+constexpr int ID_MENU_DELETE = ID_MENU_EDIT + 1;
 
 void
 makeBold (wxStaticText *text)
@@ -46,7 +52,7 @@ StudentsPage::StudentsPage (MainFrame &frame, wxWindow *parent)
   splitter->SetMinimumPaneSize (120);
 
   m_list = new wxListCtrl (splitter, wxID_ANY, wxDefaultPosition,
-                           wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL);
+                           wxDefaultSize, wxLC_REPORT);
   m_list->InsertColumn (0, "Student ID", wxLIST_FORMAT_LEFT, 170);
   m_list->InsertColumn (1, "Name", wxLIST_FORMAT_LEFT, 280);
   m_list->InsertColumn (2, "Group", wxLIST_FORMAT_LEFT, 170);
@@ -83,6 +89,45 @@ StudentsPage::StudentsPage (MainFrame &frame, wxWindow *parent)
                 [this] (wxListEvent &) { UpdateDetails (); });
   m_list->Bind (wxEVT_LIST_ITEM_ACTIVATED,
                 [this] (wxListEvent &) { EditSelected (); });
+  m_list->Bind (wxEVT_LIST_ITEM_RIGHT_CLICK, [this] (wxListEvent &event)
+                  { ShowContextMenu (event.GetPoint ()); });
+  m_list->Bind (wxEVT_CONTEXT_MENU,
+                [this] (wxContextMenuEvent &event)
+                  {
+                    if (event.GetPosition () == wxDefaultPosition)
+                      {
+                        ShowContextMenu (wxDefaultPosition);
+                      }
+                    else
+                      {
+                        ShowContextMenu (
+                            m_list->ScreenToClient (event.GetPosition ()));
+                      }
+                  });
+  m_list->Bind (wxEVT_KEY_DOWN,
+                [this] (wxKeyEvent &event)
+                  {
+                    if (event.GetKeyCode () == WXK_DELETE)
+                      {
+                        DeleteSelected ();
+                      }
+                    else if (event.GetKeyCode () == WXK_INSERT)
+                      {
+                        AddStudent ();
+                      }
+                    else
+                      {
+                        event.Skip ();
+                      }
+                  });
+  m_list->Bind (
+      wxEVT_MENU, [this] (wxCommandEvent &) { AddStudent (); }, ID_MENU_ADD);
+  m_list->Bind (
+      wxEVT_MENU, [this] (wxCommandEvent &) { EditSelected (); },
+      ID_MENU_EDIT);
+  m_list->Bind (
+      wxEVT_MENU, [this] (wxCommandEvent &) { DeleteSelected (); },
+      ID_MENU_DELETE);
 }
 
 void
@@ -111,6 +156,29 @@ StudentsPage::OnToolbarDelete ()
 }
 
 void
+StudentsPage::FocusSearch ()
+{
+  m_search->SetFocus ();
+}
+
+void
+StudentsPage::ShowContextMenu (const wxPoint &position)
+{
+  wxMenu menu;
+  menu.Append (ID_MENU_ADD, "&Add Student...\tIns");
+  menu.Append (ID_MENU_EDIT, "&Edit Student...");
+  menu.Append (ID_MENU_DELETE, "&Delete Selected\tDel");
+  if (position == wxDefaultPosition)
+    {
+      PopupMenu (&menu);
+    }
+  else
+    {
+      PopupMenu (&menu, position);
+    }
+}
+
+void
 StudentsPage::AddStudent ()
 {
   StudentDialog dialog (this, m_frame.GetData (), nullptr);
@@ -126,15 +194,15 @@ StudentsPage::AddStudent ()
 void
 StudentsPage::EditSelected ()
 {
-  const std::string id = SelectedStudentId ();
-  if (id.empty ())
+  const auto ids = SelectedStudentIds ();
+  if (ids.empty ())
     {
       m_frame.SetStatus ("Select a student first.");
       return;
     }
 
   AppData &data = m_frame.GetData ();
-  Student *student = data.FindStudent (id);
+  Student *student = data.FindStudent (ids.front ());
   if (student == nullptr)
     {
       return;
@@ -160,34 +228,31 @@ StudentsPage::EditSelected ()
 void
 StudentsPage::DeleteSelected ()
 {
-  const std::string id = SelectedStudentId ();
-  if (id.empty ())
+  const auto ids = SelectedStudentIds ();
+  if (ids.empty ())
     {
       m_frame.SetStatus ("Select a student first.");
       return;
     }
 
   const AppData &data = m_frame.GetData ();
-  const Student *student = data.FindStudent (id);
-  if (student == nullptr)
-    {
-      return;
-    }
-
   int scoreCount = 0;
-  for (const auto &score : data.scores)
+  for (const auto &id : ids)
     {
-      if (score.studentId == id)
+      for (const auto &score : data.scores)
         {
-          ++scoreCount;
+          if (score.studentId == id)
+            {
+              ++scoreCount;
+            }
         }
     }
 
   const wxString message = wxString::Format (
-      "Delete student %s (%s)?\n\nTheir grades in %d consultation "
-      "session(s) will also be removed.",
-      toWx (student->name), toWx (student->id), scoreCount);
-  if (wxMessageDialog (this, message, "Delete Student",
+      "Delete %d student(s)?\n\nTheir %d grade entries will also be "
+      "removed.",
+      static_cast<int> (ids.size ()), scoreCount);
+  if (wxMessageDialog (this, message, "Delete Students",
                        wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION)
           .ShowModal ()
       != wxID_YES)
@@ -195,16 +260,20 @@ StudentsPage::DeleteSelected ()
       return;
     }
 
-  m_frame.GetData ().RemoveStudent (id);
+  for (const auto &id : ids)
+    {
+      m_frame.GetData ().RemoveStudent (id);
+    }
   m_frame.MarkDirty ();
   m_frame.RefreshAll ();
-  m_frame.SetStatus ("Student deleted.");
+  m_frame.SetStatus (wxString::Format ("%d student(s) deleted.",
+                                       static_cast<int> (ids.size ())));
 }
 
 void
 StudentsPage::RebuildList ()
 {
-  const std::string previous = SelectedStudentId ();
+  const auto previous = SelectedStudentIds ();
   const std::string needle = fromWx (m_search->GetValue ());
   const AppData &data = m_frame.GetData ();
 
@@ -236,13 +305,16 @@ StudentsPage::RebuildList ()
 
   if (!previous.empty ())
     {
-      auto it = std::find (m_rowIds.begin (), m_rowIds.end (), previous);
-      if (it != m_rowIds.end ())
+      std::set<std::string> keep (previous.begin (), previous.end ());
+      for (long index = 0; index < static_cast<long> (m_rowIds.size ());
+           ++index)
         {
-          const long index = static_cast<long> (it - m_rowIds.begin ());
-          m_list->SetItemState (index, wxLIST_STATE_SELECTED,
-                                wxLIST_STATE_SELECTED);
-          m_list->EnsureVisible (index);
+          if (keep.count (m_rowIds[static_cast<std::size_t> (index)]) > 0)
+            {
+              m_list->SetItemState (index, wxLIST_STATE_SELECTED,
+                                    wxLIST_STATE_SELECTED);
+              m_list->EnsureVisible (index);
+            }
         }
     }
 }
@@ -251,9 +323,10 @@ void
 StudentsPage::UpdateDetails ()
 {
   const AppData &data = m_frame.GetData ();
-  const std::string id = SelectedStudentId ();
+  const auto ids = SelectedStudentIds ();
   m_history->DeleteAllItems ();
 
+  const std::string id = ids.empty () ? "" : ids.front ();
   const Student *student = id.empty () ? nullptr : data.FindStudent (id);
   if (student == nullptr)
     {
@@ -321,14 +394,19 @@ StudentsPage::UpdateDetails ()
     }
 }
 
-std::string
-StudentsPage::SelectedStudentId () const
+std::vector<std::string>
+StudentsPage::SelectedStudentIds () const
 {
-  const long selection
-      = m_list->GetNextItem (-1, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED);
-  if (selection < 0 || selection >= static_cast<long> (m_rowIds.size ()))
+  std::vector<std::string> ids;
+  long item = -1;
+  while ((item
+          = m_list->GetNextItem (item, wxLIST_NEXT_ALL, wxLIST_STATE_SELECTED))
+         != -1)
     {
-      return "";
+      if (item < static_cast<long> (m_rowIds.size ()))
+        {
+          ids.push_back (m_rowIds[static_cast<std::size_t> (item)]);
+        }
     }
-  return m_rowIds[static_cast<std::size_t> (selection)];
+  return ids;
 }

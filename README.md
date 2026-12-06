@@ -7,8 +7,11 @@ hippocampa with the assistance of an AI coding agent (OpenCode, GLM).
 
 ## Features
 
-- Students and groups with unique IDs, search, and full editing
+- Students identified by their NIM (student ID) with duplicate checking;
+  group IDs (G01, G02, ...) and session IDs are assigned automatically
 - Batch import of students and groups from pasted text or a text file
+- Multi-select lists with batch delete, context menus, and keyboard
+  shortcuts (Ctrl-F search focus, Ins, Del)
 - A student belongs to at most one group; renames and deletions keep all
   references consistent
 - Consultation sessions with timestamp, online or offline mode, and

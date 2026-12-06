@@ -12,6 +12,8 @@ target("AsisNilai")
     add_files("src/*.cpp")
     add_files("res/AsisNilai.rc")
     add_packages("wxwidgets")
+    -- SHChangeNotify (file association refresh) lives in shell32.
+    add_syslinks("shell32")
 
     -- wxWidgets is a shared package; copy the matching DLLs so the built
     -- executable runs without a developer environment on the PATH.

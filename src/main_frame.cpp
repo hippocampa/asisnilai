@@ -23,7 +23,12 @@
 #include <wx/notebook.h>
 #include <wx/sizer.h>
 #include <wx/statusbr.h>
+#include <wx/stdpaths.h>
 #include <wx/toolbar.h>
+
+#include <wx/msw/registry.h>
+
+#include <shlobj.h>
 
 namespace
 {
@@ -42,6 +47,20 @@ constexpr int ID_TOOLBAR_DELETE = ID_TOOLBAR_EDIT + 1;
 constexpr int ID_IMPORT_STUDENTS = ID_TOOLBAR_DELETE + 1;
 constexpr int ID_IMPORT_GROUPS = ID_IMPORT_STUDENTS + 1;
 constexpr int ID_FOCUS_SEARCH = ID_IMPORT_GROUPS + 1;
+constexpr int ID_ASSOCIATE_FILES = ID_FOCUS_SEARCH + 1;
+
+// Writes the default (unnamed) value of a registry key, creating the key
+// if needed.
+bool
+writeClassDefaultValue (const wxString &keyPath, const wxString &value)
+{
+  wxRegKey key (wxRegKey::HKCU, keyPath);
+  if (!key.Exists () && !key.Create ())
+    {
+      return false;
+    }
+  return key.SetValue (wxEmptyString, value);
+}
 
 } // namespace
 
@@ -93,6 +112,7 @@ MainFrame::MainFrame ()
   Bind (wxEVT_MENU, &MainFrame::OnImportStudents, this, ID_IMPORT_STUDENTS);
   Bind (wxEVT_MENU, &MainFrame::OnImportGroups, this, ID_IMPORT_GROUPS);
   Bind (wxEVT_MENU, &MainFrame::OnFocusSearch, this, ID_FOCUS_SEARCH);
+  Bind (wxEVT_MENU, &MainFrame::OnAssociateFiles, this, ID_ASSOCIATE_FILES);
   Bind (wxEVT_NOTEBOOK_PAGE_CHANGED, &MainFrame::OnNotebookPageChanged, this,
         m_notebook->GetId ());
   Bind (wxEVT_CLOSE_WINDOW, &MainFrame::OnClose, this);
@@ -378,6 +398,40 @@ MainFrame::OnFocusSearch (wxCommandEvent &)
 }
 
 void
+MainFrame::OnAssociateFiles (wxCommandEvent &)
+{
+  // Per-user association in HKEY_CURRENT_USER, so no administrator rights
+  // are needed and uninstalling (the installer removes these keys) undoes
+  // it cleanly.
+  const wxString exePath = wxStandardPaths::Get ().GetExecutablePath ();
+  const wxString progId = "AsisNilai.Document";
+
+  bool ok = true;
+  ok = ok && writeClassDefaultValue ("Software\\Classes\\.asnl", progId);
+  ok = ok
+       && writeClassDefaultValue ("Software\\Classes\\" + progId,
+                                  "AsisNilai Data File");
+  ok = ok
+       && writeClassDefaultValue (
+           "Software\\Classes\\" + progId + "\\DefaultIcon", exePath + ",0");
+  ok = ok
+       && writeClassDefaultValue ("Software\\Classes\\" + progId
+                                      + "\\shell\\open\\command",
+                                  "\"" + exePath + "\" \"%1\"");
+  if (!ok)
+    {
+      wxMessageBox ("Could not write the file association to the registry.",
+                    "File Association", wxOK | wxICON_ERROR, this);
+      return;
+    }
+
+  SHChangeNotify (SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+  wxMessageBox ("AsisNilai is now the default application for .asnl files.\n"
+                "Double-clicking a data file opens it in AsisNilai.",
+                "File Association", wxOK | wxICON_INFORMATION, this);
+}
+
+void
 MainFrame::OnImportStudents (wxCommandEvent &)
 {
   ImportDialog dialog (this, m_data, ImportDialog::Target::Students);
@@ -553,6 +607,9 @@ MainFrame::BuildMenu ()
   exportMenu->Append (ID_EXPORT_RECAP, "Grade &Recap...\tCtrl-R",
                       "Export the overall grade recapitulation");
   fileMenu->AppendSubMenu (exportMenu, "E&xport");
+  fileMenu->AppendSeparator ();
+  fileMenu->Append (ID_ASSOCIATE_FILES, "&Associate .asnl Files",
+                    "Open .asnl files with AsisNilai when double-clicked");
   fileMenu->AppendSeparator ();
   fileMenu->Append (wxID_EXIT, "E&xit\tCtrl-Q", "Close the application");
 

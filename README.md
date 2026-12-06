@@ -21,6 +21,9 @@ hippocampa with the assistance of an AI coding agent (OpenCode, GLM).
 - All data stored in a single `.asnl` binary file with signature, format
   version, and checksum
 - Standalone, print-friendly HTML report export
+- Double-click `.asnl` files to open them: the installer registers the
+  file association automatically, and portable users can use
+  File > Associate .asnl Files
 
 ## Installation
 

@@ -53,6 +53,7 @@ private:
   void OnToolbarCommand (wxCommandEvent &event);
   void OnPageCommand (wxCommandEvent &event);
   void OnFocusSearch (wxCommandEvent &event);
+  void OnAssociateFiles (wxCommandEvent &event);
   void OnImportStudents (wxCommandEvent &event);
   void OnImportGroups (wxCommandEvent &event);
   void OnNotebookPageChanged (wxBookCtrlEvent &event);

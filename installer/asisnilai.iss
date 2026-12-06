@@ -25,6 +25,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
 Compression=lzma2/normal
 SolidCompression=yes
+ChangesAssociations=yes
 SetupIconFile=..\res\asisnilai.ico
 UninstallDisplayName=AsisNilai
 UninstallDisplayIcon={app}\AsisNilai.exe
@@ -33,6 +34,13 @@ OutputBaseFilename=AsisNilai-Setup
 
 [Files]
 Source: "bin\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+
+; Per-user .asnl file association (the install is per-user as well).
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\.asnl"; ValueType: string; ValueName: ""; ValueData: "AsisNilai.Document"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AsisNilai.Document"; ValueType: string; ValueName: ""; ValueData: "AsisNilai Data File"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AsisNilai.Document\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\AsisNilai.exe,0"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\AsisNilai.Document\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\AsisNilai.exe"" ""%1"""; Flags: uninsdeletekey
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"

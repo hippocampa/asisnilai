@@ -5,7 +5,7 @@
 
 struct SessionScore
 {
-  std::string student_id;
-  std::uint32_t session_id;
-  float score;
+  std::uint32_t sessionId;
+  std::string studentId;
+  double score;
 };

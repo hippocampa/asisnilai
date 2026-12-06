@@ -1,31 +1,63 @@
-#include "student.hpp"
-#include <chrono>
-#include <iostream>
-#include <ostream>
+#include "main_frame.hpp"
+#include "wx_util.hpp"
+
 #include <string>
-#include <vector>
 
-int
-main (int argc, char **argv)
+#include <wx/app.h>
+#include <wx/cmdline.h>
+
+class App : public wxApp
 {
+public:
+  bool OnInit () override;
+  void OnInitCmdLine (wxCmdLineParser &parser) override;
+  bool OnCmdLineParsed (wxCmdLineParser &parser) override;
 
-  // std::cout << argv[1] << std::endl;
-  // try
-  //   {
-  //     const auto students = getStudentFromFile (argv[1]);
+private:
+  std::string m_fileToOpen;
+};
 
-  //     for (const auto &s : students)
-  //       {
-  //         std::cout << s << '\n';
-  //       }
-
-  //     std::cout << "\nTotal students: " << students.size () << '\n';
-  //   }
-  // catch (const std::exception &e)
-  //   {
-  //     std::cerr << "Error: " << e.what () << '\n';
-  //     return 1;
-  //   }
-
-  return 0;
+void
+App::OnInitCmdLine (wxCmdLineParser &parser)
+{
+  wxApp::OnInitCmdLine (parser);
+  parser.AddParam ("AsisNilai data file", wxCMD_LINE_VAL_STRING,
+                   wxCMD_LINE_PARAM_OPTIONAL);
 }
+
+bool
+App::OnCmdLineParsed (wxCmdLineParser &parser)
+{
+  if (!wxApp::OnCmdLineParsed (parser))
+    {
+      return false;
+    }
+  if (parser.GetParamCount () > 0)
+    {
+      m_fileToOpen = fromWx (parser.GetParam (0));
+    }
+  return true;
+}
+
+bool
+App::OnInit ()
+{
+  SetAppName ("AsisNilai");
+
+  if (!wxApp::OnInit ())
+    {
+      return false;
+    }
+
+  auto *frame = new MainFrame ();
+  frame->Show (true);
+
+  if (!m_fileToOpen.empty ())
+    {
+      frame->OpenFile (m_fileToOpen);
+    }
+
+  return true;
+}
+
+wxIMPLEMENT_APP (App);

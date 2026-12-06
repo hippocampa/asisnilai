@@ -3,11 +3,29 @@ add_rules("plugin.compile_commands.autoupdate", {
     outputdir = "."
 })
 
+add_requires("wxwidgets")
+
 target("AsisNilai")
     set_kind("binary")
     set_toolchains("clang")
     set_languages("c++17")
     add_files("src/*.cpp")
+    add_packages("wxwidgets")
+
+    -- wxWidgets is a shared package; copy the matching DLLs so the built
+    -- executable runs without a developer environment on the PATH.
+    after_build(function (target)
+        local pkg = target:pkg("wxwidgets")
+        if pkg == nil then
+            return
+        end
+        local bindir = path.join(pkg:installdir(), "bin")
+        if not os.isdir(bindir) then
+            return
+        end
+        local pattern = is_mode("debug") and "*32ud_*_x64.dll" or "*32u_*_x64.dll"
+        os.cp(path.join(bindir, pattern), target:targetdir())
+    end)
 
 --
 -- If you want to known more usage about xmake, please see https://xmake.io

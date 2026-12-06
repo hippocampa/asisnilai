@@ -47,9 +47,9 @@ StudentsPage::StudentsPage (MainFrame &frame, wxWindow *parent)
 
   m_list = new wxListCtrl (splitter, wxID_ANY, wxDefaultPosition,
                            wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL);
-  m_list->InsertColumn (0, "Student ID", wxLIST_FORMAT_LEFT, 130);
-  m_list->InsertColumn (1, "Name", wxLIST_FORMAT_LEFT, 240);
-  m_list->InsertColumn (2, "Group", wxLIST_FORMAT_LEFT, 160);
+  m_list->InsertColumn (0, "Student ID", wxLIST_FORMAT_LEFT, 170);
+  m_list->InsertColumn (1, "Name", wxLIST_FORMAT_LEFT, 280);
+  m_list->InsertColumn (2, "Group", wxLIST_FORMAT_LEFT, 170);
 
   auto *details = new wxPanel (splitter);
   auto *detailsRoot = new wxBoxSizer (wxVERTICAL);

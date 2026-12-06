@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <utility>
 
+#include "dialogs.hpp"
 #include "grades_page.hpp"
 #include "groups_page.hpp"
 #include "report.hpp"
@@ -38,6 +39,8 @@ constexpr int ID_PAGE_GRADES = ID_PAGE_SESSIONS + 1;
 constexpr int ID_TOOLBAR_ADD = ID_PAGE_GRADES + 1;
 constexpr int ID_TOOLBAR_EDIT = ID_TOOLBAR_ADD + 1;
 constexpr int ID_TOOLBAR_DELETE = ID_TOOLBAR_EDIT + 1;
+constexpr int ID_IMPORT_STUDENTS = ID_TOOLBAR_DELETE + 1;
+constexpr int ID_IMPORT_GROUPS = ID_IMPORT_STUDENTS + 1;
 
 } // namespace
 
@@ -86,6 +89,8 @@ MainFrame::MainFrame ()
   Bind (wxEVT_MENU, &MainFrame::OnToolbarCommand, this, ID_TOOLBAR_ADD);
   Bind (wxEVT_MENU, &MainFrame::OnToolbarCommand, this, ID_TOOLBAR_EDIT);
   Bind (wxEVT_MENU, &MainFrame::OnToolbarCommand, this, ID_TOOLBAR_DELETE);
+  Bind (wxEVT_MENU, &MainFrame::OnImportStudents, this, ID_IMPORT_STUDENTS);
+  Bind (wxEVT_MENU, &MainFrame::OnImportGroups, this, ID_IMPORT_GROUPS);
   Bind (wxEVT_NOTEBOOK_PAGE_CHANGED, &MainFrame::OnNotebookPageChanged, this,
         m_notebook->GetId ());
   Bind (wxEVT_CLOSE_WINDOW, &MainFrame::OnClose, this);
@@ -361,6 +366,76 @@ MainFrame::UpdateToolbarForCurrentPage ()
 }
 
 void
+MainFrame::OnImportStudents (wxCommandEvent &)
+{
+  ImportDialog dialog (this, m_data, ImportDialog::Target::Students);
+  if (dialog.ShowModal () != wxID_OK)
+    {
+      return;
+    }
+
+  const ImportSummary summary = dialog.GetSummary ();
+  for (auto &student : dialog.TakeImportedStudents ())
+    {
+      m_data.students.push_back (std::move (student));
+    }
+  MarkDirty ();
+  RefreshAll ();
+  ShowImportSummary ("Import Students", summary, "student");
+  SetStatus (wxString::Format ("%d student(s) imported.", summary.imported));
+}
+
+void
+MainFrame::OnImportGroups (wxCommandEvent &)
+{
+  ImportDialog dialog (this, m_data, ImportDialog::Target::Groups);
+  if (dialog.ShowModal () != wxID_OK)
+    {
+      return;
+    }
+
+  const ImportSummary summary = dialog.GetSummary ();
+  for (auto &group : dialog.TakeImportedGroups ())
+    {
+      m_data.groups.push_back (std::move (group));
+    }
+  MarkDirty ();
+  RefreshAll ();
+  ShowImportSummary ("Import Groups", summary, "group");
+  SetStatus (wxString::Format ("%d group(s) imported.", summary.imported));
+}
+
+void
+MainFrame::ShowImportSummary (const wxString &title,
+                              const ImportSummary &summary,
+                              const wxString &noun)
+{
+  wxString text
+      = wxString::Format ("Imported %d %s(s).", summary.imported, noun);
+  if (summary.TotalSkipped () > 0)
+    {
+      text += "\n\nSkipped:";
+      if (summary.invalidLines > 0)
+        {
+          text += wxString::Format ("\n- %d line(s) with an invalid format",
+                                    summary.invalidLines);
+        }
+      if (summary.duplicates > 0)
+        {
+          text += wxString::Format ("\n- %d duplicate ID(s)",
+                                    summary.duplicates);
+        }
+      if (summary.unknownGroups > 0)
+        {
+          text += wxString::Format (
+              "\n- %d line(s) referencing an unknown group",
+              summary.unknownGroups);
+        }
+    }
+  wxMessageBox (text, title, wxOK | wxICON_INFORMATION, this);
+}
+
+void
 MainFrame::OnExportFull (wxCommandEvent &)
 {
   ExportHtml ("Full Report", report::BuildFullReport (m_data));
@@ -448,6 +523,11 @@ MainFrame::BuildMenu ()
   fileMenu->Append (wxID_SAVE, "&Save\tCtrl-S", "Save the current document");
   fileMenu->Append (wxID_SAVEAS, "Save &As...\tCtrl-Shift-S",
                     "Save the current document to a new file");
+  fileMenu->AppendSeparator ();
+  fileMenu->Append (ID_IMPORT_STUDENTS, "&Import Students...\tCtrl-I",
+                    "Import students from pasted or loaded text");
+  fileMenu->Append (ID_IMPORT_GROUPS, "Import &Groups...",
+                    "Import groups from pasted or loaded text");
   fileMenu->AppendSeparator ();
 
   auto *exportMenu = new wxMenu;

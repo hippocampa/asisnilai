@@ -66,8 +66,8 @@ GroupsPage::GroupsPage (MainFrame &frame, wxWindow *parent)
                     wxALL, 2);
   m_members = new wxListCtrl (membersPanel, wxID_ANY, wxDefaultPosition,
                               wxDefaultSize, wxLC_REPORT | wxLC_SINGLE_SEL);
-  m_members->InsertColumn (0, "Student ID", wxLIST_FORMAT_LEFT, 130);
-  m_members->InsertColumn (1, "Name", wxLIST_FORMAT_LEFT, 200);
+  m_members->InsertColumn (0, "Student ID", wxLIST_FORMAT_LEFT, 170);
+  m_members->InsertColumn (1, "Name", wxLIST_FORMAT_LEFT, 240);
   m_members->InsertColumn (2, "Sessions", wxLIST_FORMAT_RIGHT, 80);
   m_members->InsertColumn (3, "Average", wxLIST_FORMAT_RIGHT, 80);
   membersRoot->Add (m_members, 1, wxEXPAND);

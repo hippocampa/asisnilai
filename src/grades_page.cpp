@@ -65,8 +65,8 @@ GradesPage::GradesPage (MainFrame &frame, wxWindow *parent)
   m_studentsList
       = new wxListCtrl (this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
                         wxLC_REPORT | wxLC_SINGLE_SEL);
-  m_studentsList->InsertColumn (0, "Student ID", wxLIST_FORMAT_LEFT, 130);
-  m_studentsList->InsertColumn (1, "Name", wxLIST_FORMAT_LEFT, 220);
+  m_studentsList->InsertColumn (0, "Student ID", wxLIST_FORMAT_LEFT, 170);
+  m_studentsList->InsertColumn (1, "Name", wxLIST_FORMAT_LEFT, 260);
   m_studentsList->InsertColumn (2, "Group", wxLIST_FORMAT_LEFT, 150);
   m_studentsList->InsertColumn (3, "Sessions", wxLIST_FORMAT_RIGHT, 80);
   m_studentsList->InsertColumn (4, "Cumulative", wxLIST_FORMAT_RIGHT, 100);

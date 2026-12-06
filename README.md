@@ -8,6 +8,7 @@ hippocampa with the assistance of an AI coding agent (OpenCode, GLM).
 ## Features
 
 - Students and groups with unique IDs, search, and full editing
+- Batch import of students and groups from pasted text or a text file
 - A student belongs to at most one group; renames and deletions keep all
   references consistent
 - Consultation sessions with timestamp, online or offline mode, and

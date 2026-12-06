@@ -14,6 +14,47 @@
 #include <wx/spinctrl.h>
 #include <wx/textctrl.h>
 
+struct ImportSummary
+{
+  int imported = 0;
+  int invalidLines = 0;
+  int duplicates = 0;
+  int unknownGroups = 0;
+
+  [[nodiscard]] int
+  TotalSkipped () const
+  {
+    return invalidLines + duplicates + unknownGroups;
+  }
+};
+
+class ImportDialog : public wxDialog
+{
+public:
+  enum class Target
+  {
+    Students,
+    Groups
+  };
+
+  ImportDialog (wxWindow *parent, AppData &data, Target target);
+
+  [[nodiscard]] const ImportSummary &GetSummary () const;
+  [[nodiscard]] std::vector<Student> TakeImportedStudents ();
+  [[nodiscard]] std::vector<Group> TakeImportedGroups ();
+
+private:
+  void OnLoadFile (wxCommandEvent &event);
+  void OnOk (wxCommandEvent &event);
+
+  AppData &m_data;
+  Target m_target;
+  ImportSummary m_summary;
+  wxTextCtrl *m_text = nullptr;
+  std::vector<Student> m_students;
+  std::vector<Group> m_groups;
+};
+
 class StudentDialog : public wxDialog
 {
 public:

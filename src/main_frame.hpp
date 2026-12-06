@@ -13,6 +13,7 @@ class SessionsPage;
 class GradesPage;
 class wxNotebook;
 class wxToolBar;
+struct ImportSummary;
 
 class MainFrame : public wxFrame
 {
@@ -51,8 +52,12 @@ private:
   void OnAbout (wxCommandEvent &event);
   void OnToolbarCommand (wxCommandEvent &event);
   void OnPageCommand (wxCommandEvent &event);
+  void OnImportStudents (wxCommandEvent &event);
+  void OnImportGroups (wxCommandEvent &event);
   void OnNotebookPageChanged (wxBookCtrlEvent &event);
   void UpdateToolbarForCurrentPage ();
+  void ShowImportSummary (const wxString &title, const ImportSummary &summary,
+                          const wxString &noun);
   void OnExportFull (wxCommandEvent &event);
   void OnExportGroup (wxCommandEvent &event);
   void OnExportStudent (wxCommandEvent &event);

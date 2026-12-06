@@ -1,7 +1,11 @@
 #include "dialogs.hpp"
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <map>
+#include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -10,6 +14,7 @@
 
 #include <wx/button.h>
 #include <wx/datetime.h>
+#include <wx/filedlg.h>
 #include <wx/msgdlg.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
@@ -33,6 +38,27 @@ parseScore (const std::string &text, double &value)
     {
       return false;
     }
+}
+
+std::vector<std::string>
+splitOn (const std::string &text, char delimiter)
+{
+  std::vector<std::string> parts;
+  std::string current;
+  for (char c : text)
+    {
+      if (c == delimiter)
+        {
+          parts.push_back (current);
+          current.clear ();
+        }
+      else
+        {
+          current.push_back (c);
+        }
+    }
+  parts.push_back (current);
+  return parts;
 }
 
 } // namespace
@@ -86,6 +112,7 @@ StudentDialog::StudentDialog (wxWindow *parent, const AppData &data,
   root->Add (form, 0, wxEXPAND | wxALL, 10);
   root->Add (CreateButtonSizer (wxOK | wxCANCEL), 0, wxEXPAND | wxALL, 10);
   SetSizerAndFit (root);
+  SetSize (wxSize (560, -1));
 
   m_idInput->SetFocus ();
 
@@ -164,6 +191,7 @@ GroupDialog::GroupDialog (wxWindow *parent, const AppData &data,
   root->Add (form, 0, wxEXPAND | wxALL, 10);
   root->Add (CreateButtonSizer (wxOK | wxCANCEL), 0, wxEXPAND | wxALL, 10);
   SetSizerAndFit (root);
+  SetSize (wxSize (560, -1));
 
   m_idInput->SetFocus ();
 
@@ -274,10 +302,11 @@ SessionDialog::SessionDialog (wxWindow *parent, const AppData &data,
   m_gradesArea = new wxScrolledWindow (this, wxID_ANY, wxDefaultPosition,
                                        wxDefaultSize, wxVSCROLL);
   m_gradesArea->SetScrollRate (0, 8);
-  m_gradesArea->SetMaxClientSize (wxSize (-1, 220));
+  m_gradesArea->SetMaxClientSize (wxSize (-1, 240));
   root->Add (m_gradesArea, 1, wxEXPAND | wxLEFT | wxRIGHT, 10);
   root->Add (CreateButtonSizer (wxOK | wxCANCEL), 0, wxEXPAND | wxALL, 10);
   SetSizerAndFit (root);
+  SetSize (wxSize (640, -1));
 
   if (existing != nullptr)
     {
@@ -478,6 +507,203 @@ SessionDialog::OnOk (wxCommandEvent &)
       entry.studentId = input.first;
       entry.score = score;
       m_resultScores.push_back (entry);
+    }
+
+  EndModal (wxID_OK);
+}
+
+ImportDialog::ImportDialog (wxWindow *parent, AppData &data, Target target)
+    : wxDialog (parent, wxID_ANY,
+                target == Target::Students ? "Import Students"
+                                           : "Import Groups"),
+      m_data (data), m_target (target)
+{
+  auto *root = new wxBoxSizer (wxVERTICAL);
+
+  const wxString help
+      = target == Target::Students
+            ? wxString ("One student per line, using one of:\n")
+                  + "  Name - StudentID\n" + "  Name - StudentID - GroupID\n"
+                  + "\n" + "The group is optional and must already exist.\n"
+                  + "Example:\n" + "  Alice Smith - S001\n"
+                  + "  Bob Jones - S002 - G01\n" + "\n"
+                  + "Empty lines and lines starting with # are ignored."
+            : wxString ("One group per line:\n") + "  Name - GroupID\n" + "\n"
+                  + "Example:\n" + "  Alpha Group - G01\n" + "\n"
+                  + "Empty lines and lines starting with # are ignored.";
+  root->Add (new wxStaticText (this, wxID_ANY, help), 0, wxALL, 10);
+
+  auto *fileRow = new wxBoxSizer (wxHORIZONTAL);
+  auto *loadButton = new wxButton (this, wxID_ANY, "Load from file...");
+  fileRow->Add (loadButton, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
+  fileRow->Add (new wxStaticText (this, wxID_ANY, "or paste text below:"), 0,
+                wxALIGN_CENTER_VERTICAL);
+  root->Add (fileRow, 0, wxLEFT | wxRIGHT | wxTOP, 10);
+
+  m_text = new wxTextCtrl (this, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                           wxSize (520, 280), wxTE_MULTILINE);
+  root->Add (m_text, 1, wxEXPAND | wxALL, 10);
+  root->Add (CreateButtonSizer (wxOK | wxCANCEL), 0,
+             wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 10);
+  SetSizerAndFit (root);
+  SetSize (wxSize (600, -1));
+
+  loadButton->Bind (wxEVT_BUTTON, &ImportDialog::OnLoadFile, this);
+  Bind (wxEVT_BUTTON, &ImportDialog::OnOk, this, wxID_OK);
+}
+
+const ImportSummary &
+ImportDialog::GetSummary () const
+{
+  return m_summary;
+}
+
+std::vector<Student>
+ImportDialog::TakeImportedStudents ()
+{
+  return std::move (m_students);
+}
+
+std::vector<Group>
+ImportDialog::TakeImportedGroups ()
+{
+  return std::move (m_groups);
+}
+
+void
+ImportDialog::OnLoadFile (wxCommandEvent &)
+{
+  wxFileDialog dialog (this, "Choose a text file", "", "",
+                       "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+                       wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+  if (dialog.ShowModal () != wxID_OK)
+    {
+      return;
+    }
+
+  std::ifstream in (fromWx (dialog.GetPath ()), std::ios::binary);
+  if (!in.is_open ())
+    {
+      wxMessageBox ("Could not open the file.", "Import", wxOK | wxICON_ERROR,
+                    this);
+      return;
+    }
+
+  std::string content ((std::istreambuf_iterator<char> (in)),
+                       std::istreambuf_iterator<char> ());
+  if (content.compare (0, 3, "\xEF\xBB\xBF") == 0)
+    {
+      content.erase (0, 3);
+    }
+  m_text->SetValue (toWx (content));
+}
+
+void
+ImportDialog::OnOk (wxCommandEvent &)
+{
+  m_students.clear ();
+  m_groups.clear ();
+  m_summary = ImportSummary{};
+
+  std::set<std::string> seenIds;
+  std::istringstream stream (fromWx (m_text->GetValue ()));
+  std::string raw;
+  while (std::getline (stream, raw))
+    {
+      const std::string line = utils::trimStr (raw);
+      if (line.empty () || line[0] == '#')
+        {
+          continue;
+        }
+
+      const auto parts = splitOn (line, '-');
+
+      if (m_target == Target::Students)
+        {
+          if (parts.size () < 2 || parts.size () > 3)
+            {
+              ++m_summary.invalidLines;
+              continue;
+            }
+
+          Student student;
+          student.name = utils::trimStr (parts[0]);
+          student.id = utils::trimStr (parts[1]);
+          student.groupId
+              = parts.size () == 3 ? utils::trimStr (parts[2]) : "";
+          if (student.name.empty () || student.id.empty ())
+            {
+              ++m_summary.invalidLines;
+              continue;
+            }
+          if (m_data.HasStudent (student.id) || seenIds.count (student.id) > 0)
+            {
+              ++m_summary.duplicates;
+              continue;
+            }
+          if (!student.groupId.empty () && !m_data.HasGroup (student.groupId))
+            {
+              ++m_summary.unknownGroups;
+              continue;
+            }
+          seenIds.insert (student.id);
+          m_students.push_back (std::move (student));
+          ++m_summary.imported;
+        }
+      else
+        {
+          if (parts.size () != 2)
+            {
+              ++m_summary.invalidLines;
+              continue;
+            }
+
+          Group group;
+          group.name = utils::trimStr (parts[0]);
+          group.id = utils::trimStr (parts[1]);
+          if (group.name.empty () || group.id.empty ())
+            {
+              ++m_summary.invalidLines;
+              continue;
+            }
+          if (m_data.HasGroup (group.id) || seenIds.count (group.id) > 0)
+            {
+              ++m_summary.duplicates;
+              continue;
+            }
+          seenIds.insert (group.id);
+          m_groups.push_back (std::move (group));
+          ++m_summary.imported;
+        }
+    }
+
+  if (m_summary.imported == 0)
+    {
+      wxString message = "Nothing was imported.";
+      if (m_summary.invalidLines > 0)
+        {
+          message += wxString::Format ("\n%d line(s) had an invalid format.",
+                                       m_summary.invalidLines);
+        }
+      if (m_summary.duplicates > 0)
+        {
+          message += wxString::Format ("\n%d line(s) had a duplicate ID.",
+                                       m_summary.duplicates);
+        }
+      if (m_summary.unknownGroups > 0)
+        {
+          message
+              += wxString::Format ("\n%d line(s) referenced an unknown group.",
+                                   m_summary.unknownGroups);
+        }
+      if (m_summary.TotalSkipped () == 0)
+        {
+          message = "No entries found.";
+        }
+
+      // Keep the dialog open so the text can be fixed and retried.
+      wxMessageBox (message, "Import", wxOK | wxICON_EXCLAMATION, this);
+      return;
     }
 
   EndModal (wxID_OK);
